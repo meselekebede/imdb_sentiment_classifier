@@ -1,132 +1,57 @@
-# 🎬 IMDb Sentiment Classifier
+# IMDb review sentiment classifier
 
-![Python](https://img.shields.io/badge/python-3.8%2B-blue)
-![scikit-learn](https://img.shields.io/badge/scikit--learn-%23F7931E.svg?logo=scikit-learn&logoColor=white)
-![Flask](https://img.shields.io/badge/Flask-%23000.svg?logo=flask&logoColor=white)
+**Natural language processing · scikit-learn · Flask**
 
-A production-grade **text classification pipeline** using **scikit-learn** that analyzes movie reviews with 88% accuracy. Built with modern NLP preprocessing and deployed via both CLI and web interfaces.
+Give the classifier an English movie review and it returns a positive or negative label with a confidence score. A compact TF-IDF vocabulary and logistic regression make it easy to trace a review from raw text to a prediction.
 
----
+[Web app](app.py) · [Command line](predict.py) · [Preprocessing](utils.py) · [Training](train.py)
 
-## ✨ Key Features
+![IMDb review form with an original example review ready to submit](docs/images/demo.png)
 
-| Feature | Description |
-|---------|-------------|
-| 🧹 **Deep Text Cleaning** | HTML tag removal, lemmatization, stopword filtering, and URL/email sanitization |
-| 📊 **TF-IDF Vectorization** | 5,000 feature vectorization with sublinear term frequency scaling |
-| 🤖 **ML Model** | Logistic Regression with L2 regularization (C=1.0) |
-| 🌐 **Dual Interface** | Flask web UI + Python CLI prediction tool |
-| 💾 **Model Persistence** | Serialized model/vectorizer with joblib |
+*Flask template preview with sample input before submission.*
 
----
+## Try it locally
 
-## 📂 Project Structure
+Run these commands from the repository root in an activated Python virtual environment. Only load model files from a source you trust. The included Joblib files depend on compatible scikit-learn versions.
 
-```
-imdb_sentiment_classifier/
-├── 📄 app.py                 # Flask web server
-├── 📄 predict.py             # CLI prediction tool
-├── 📄 train.py               # Model training pipeline
-├── 📄 utils.py               # Text processing utilities
-├── 📄 requirements.txt       # Python dependencies
-├── 📂 models/                # Serialized artifacts
-│   ├── model.pkl            # Trained classifier
-│   └── vectorizer.pkl       # TF-IDF vectorizer
-├── 📂 static/                # Web assets
-│   └── style.css            # Modern UI styling
-├── 📂 templates/             # HTML templates
-│   └── index.html           # Responsive web interface
-└── 📂 data/                  # Dataset storage
-    └── IMDB_Dataset.csv     # 50K reviews dataset
-```
-# 🚀 Quick Start
-clone this repo
-```
-git clone https://github.com/meselekebede/imdb_sentiment_classifier.git
-```
-Install Dependencies
-```
-pip install -r requirements.txt 
-python -m nltk.downloader stopwords wordnet  # Required NLTK resources
-```
-# 📥 Dataset Setup
-Download the dataset from:
-[IMDb Dataset of 50K Movie Reviews](https://www.kaggle.com/datasets/lakshmi25npathi/imdb-dataset-of-50k-movie-reviews )\
-Extract the ZIP file
-Place the CSV file inside the data/ folder:
-```
-data/ 
-└── IMDB_Dataset.csv
-```
-# 🏋️ Train the Model
-To train the model (uses a subset of 5,000 samples by default):
-```
-python train.py
-```
-```
-Example output: 
-Model Accuracy: 0.91 
-Model and vectorizer saved.
-```
-# 🔮 Predict Sentiment via CLI
-Use the command-line tool to classify any review:
-```
-python predict.py "I absolutely loved this movie!"
+```sh
+python -m pip install -r requirements.txt
+python -m nltk.downloader stopwords wordnet
+python predict.py "The quiet opening drew me in, and the final scene made me want to watch the whole film again."
+python -m flask --app app run
 ```
 
-# 💻 Run the Flask Web App
+Visit [localhost:5000](http://127.0.0.1:5000/) and try the same review. The form sends a `review` field to `POST /predict` and renders the answer as HTML. The CLI prints the label and confidence directly. The NLTK setup needs network access on first use.
 
-Launch the web interface: 
-```
-python app.py
-```
-Then open your browser and go to:
+## How the two interfaces share a model
 
-👉 http://localhost:5000 "this may be different based on your machine so you can copy and past from your terminal"
-
-You’ll see a clean, modern UI where you can:
-
-Enter a movie review \
-Get real-time sentiment analysis result \
-See confidence score in a styled box
-
-# 🛠️ Code Overview
-```
-utils.py
+```mermaid
+flowchart LR
+    A["Flask form"] --> C["Clean and lemmatize"]
+    B["CLI argument"] --> C
+    C --> D["TF-IDF vectorizer"]
+    D --> E["Logistic regression"]
+    E --> F["Label and confidence"]
+    G["Training split"] -. fit .-> D
+    G -. fit on vectors .-> E
 ```
 
-Contains reusable function for deep text preprocessing:
+[Preprocessing](utils.py) lowercases the text, removes markup, URLs, email addresses, digits and punctuation, then filters stop words and lemmatizes the remaining tokens. Both interfaces use the saved vocabulary, so the model sees the same feature order at inference.
 
-1. Lowercasing 
-2. Removing HTML tags, URLs, emails 
-3. Removing punctuation and digits 
-4. Tokenizing, removing stopwords, lemmatizing
+## Retrain and evaluate
 
-```
-train.py
-```
-Trains the model:
+Run `python train.py` in a separate working copy if you want to preserve the bundled model. It overwrites `models/vectorizer.pkl` and `models/model.pkl`. Always keep the pair together.
 
-1. Loads and preprocesses the dataset 
-2. Splits into train/test sets 
-3. Applies TF-IDF transformation 
-4. Trains and saves the model + vectorizer
+| Stage | Setting in the training script |
+| --- | --- |
+| Input | `data/IMDB_Dataset.csv` with `review` and `sentiment` columns |
+| Sampling | Shuffle with seed 42 and take up to 5,000 reviews |
+| Evaluation | 80/20 train/test split with seed 42 |
+| Features | Fit up to 5,000 TF-IDF features on training reviews only |
+| Estimator | Logistic regression with up to 1,000 iterations |
 
-```
-predict.py
-```
-CLI tool:
+The script prints held-out accuracy for that run. Confidence is the larger of the two predicted class probabilities, rounded to four decimals. It does not measure the accuracy of the whole classifier.
 
-1. Loads the saved model and vectorizer 
-2. Accepts input text 
-3. Outputs prediction and confidence
+## A useful failure case
 
-```
-app.py
-```
-
-Flask web application:
-
-1. Renders HTML form 
-2. Handles POST requests 
-3. Returns styled prediction results 
+Compare **“The acting was good”** with **“The acting was not good.”** Stop-word removal can discard *not*, leaving identical features. This makes the example a practical starting point for testing negation handling, word pairs and mixed reviews.
